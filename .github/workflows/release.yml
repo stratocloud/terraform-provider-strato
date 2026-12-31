@@ -1,0 +1,41 @@
+name: Release
+
+# Needs the secrets GPG_PRIVATE_KEY (ASCII armor) and GPG_PASSPHRASE. The
+# Terraform Registry has to know the public key.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          # A release must not contain what another run left in a cache.
+          cache: false
+      - name: Load the signing key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          gpg --batch --import <<<"$GPG_PRIVATE_KEY"
+          fingerprint="$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "fpr" && !found { print $10; found = 1 }')"
+          # Unlock the key once. The agent then keeps it for goreleaser.
+          echo check | gpg --batch --pinentry-mode loopback --passphrase-fd 3 --local-user "$fingerprint" \
+            --sign --output "$RUNNER_TEMP/check.gpg" 3<<<"$GPG_PASSPHRASE"
+          echo "GPG_FINGERPRINT=$fingerprint" >>"$GITHUB_ENV"
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

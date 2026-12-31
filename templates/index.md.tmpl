@@ -1,0 +1,55 @@
+---
+page_title: "Strato Provider"
+description: |-
+  {{ .Description | plainmarkdown | trimspace }}
+---
+
+# Strato Provider
+
+{{ .Description | trimspace }}
+
+{{ tffile "examples/provider/provider.tf" }}
+
+## Signing in
+
+### As a service account
+
+This is the way for CI. The provider hands Strato a token from an OIDC issuer that the service account trusts, and gets a
+Strato token for one hour. It gets another one when that runs out, so there is no secret to store or rotate.
+
+1. In Strato, create a service account in a project, and add a trust for the issuer to it. The
+   [guide to signing in from CI](https://samcat116.github.io/strato/guide/ci-oidc) says how.
+2. Give the account a policy with the permissions that your configuration needs.
+3. Set `service_account_id`.
+
+In GitHub Actions the provider asks for the OIDC token itself. The job needs the permission for it:
+
+```yaml
+permissions:
+  id-token: write
+  contents: read
+```
+
+Elsewhere, name the place of the token. In HCP Terraform, set the workspace variable
+`TFC_WORKLOAD_IDENTITY_AUDIENCE` to your control plane's address, and:
+
+```terraform
+provider "strato" {
+  endpoint           = "https://strato.example.com"
+  service_account_id = "5f0c4f3e-8f0d-4c55-9d0a-3f1d1c1b7a10"
+  oidc_token_env     = "TFC_WORKLOAD_IDENTITY_TOKEN"
+}
+```
+
+### With an API key
+
+On your own machine, create an API key in Strato and put it into the environment:
+
+```shell
+export STRATO_ENDPOINT=https://strato.example.com
+export STRATO_TOKEN=sk_...
+```
+
+The login of the `strato` command doesn't work here, because it belongs to that command's own key.
+
+{{ .SchemaMarkdown | trimspace }}
