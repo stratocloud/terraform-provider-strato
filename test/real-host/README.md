@@ -16,7 +16,7 @@ Then run these in order. Each one prints `ok:` lines or fails.
 
 | Step | What happens | What to look for in the guest |
 | --- | --- | --- |
-| `create` | Creates everything. A second plan has nothing to do. | A line like `TF-REPORT cpus=1 disks=vda,10G,vdb,3G ips=10.213.7.…` on the serial console every 5 seconds, with a 3 GiB disk and the address that Terraform printed |
+| `create` | Creates everything. A second plan has nothing to do. | A line like `TF-REPORT cpus=1 disks=vda,10G,vdb,368K,vdc,3G ips=10.213.7.…` on the serial console every 5 seconds, about a minute after the VM starts. `vdb` is the cloud-init disk, `vdc` the volume, and the address is the one that Terraform printed |
 | `grow` | Goes from 1 to 2 vCPUs without a stop. | `cpus=2`, and no new boot |
 | `stop` | Stops the VM. | No more lines |
 | `start` | Starts it again. | The lines come back, with the same disk and address |
