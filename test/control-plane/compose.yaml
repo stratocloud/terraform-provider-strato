@@ -1,0 +1,105 @@
+# A throwaway Strato control plane for the acceptance tests, with one simulated
+# host: the real agent speaking its real protocol, with a mock hypervisor. VMs and
+# volumes go through their whole life cycle, but no guest ever runs.
+name: strato-acceptance
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: strato
+      POSTGRES_USER: strato
+      POSTGRES_PASSWORD: strato
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U strato -d strato]
+      interval: 1s
+      retries: 60
+
+  valkey:
+    image: valkey/valkey:8.0-alpine
+    command: [valkey-server, --save, ""]
+    healthcheck:
+      test: [CMD, valkey-cli, ping]
+      interval: 1s
+      retries: 60
+
+  control-plane: &control-plane
+    image: ghcr.io/samcat116/strato-control-plane:${STRATO_VERSION:-main}
+    ports: ["127.0.0.1:${STRATO_PORT:-18080}:8080"]
+    environment:
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_NAME: strato
+      DATABASE_USERNAME: strato
+      DATABASE_PASSWORD: strato
+      DATABASE_TLS: disable
+      VALKEY_HOST: valkey
+      VALKEY_PORT: 6379
+      BASE_URL: http://localhost:${STRATO_PORT:-18080}
+      WEBAUTHN_RELYING_PARTY_ID: localhost
+      WEBAUTHN_RELYING_PARTY_ORIGIN: http://localhost:${STRATO_PORT:-18080}
+      IMAGE_STORAGE_BACKEND: filesystem
+      IMAGE_STORAGE_PATH: /tmp/images
+      SPIRE_ENABLED: "true"
+      SPIRE_TRUST_DOMAIN: strato.local
+      # The tests' images and OIDC issuer come from the service "files".
+      OUTBOUND_FETCH_ALLOW_PRIVATE_HOSTS: "true"
+      OIDC_DISCOVERY_ALLOWED_HOSTS: files.strato.test
+      RELEASE_CHECK_ENABLED: "false"
+      WEBHOOK_DELIVERY_ENABLED: "false"
+      RATE_LIMIT_ENABLED: "false"
+      OTEL_METRICS_ENABLED: "false"
+      OTEL_LOGS_ENABLED: "false"
+      OTEL_TRACES_ENABLED: "false"
+      LOG_LEVEL: ${LOG_LEVEL:-notice}
+    volumes:
+      - ./.certs/ca.pem:/etc/ssl/certs/ca-certificates.crt:ro
+    depends_on:
+      db: {condition: service_healthy}
+      valkey: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://localhost:8080/health/ready"]
+      interval: 2s
+      retries: 90
+
+  # Ends the agent's TLS connection, like Envoy does in a real deployment. It
+  # shares the control plane's network, because that only believes loopback about
+  # who the agent is.
+  agent-proxy:
+    image: nginx:alpine
+    network_mode: service:control-plane
+    volumes:
+      - ./agent-proxy.conf:/etc/nginx/nginx.conf:ro
+      - ./.certs:/certs:ro
+    depends_on:
+      control-plane: {condition: service_healthy}
+
+  # An image to import, and an OIDC issuer that signs in a service account.
+  files:
+    image: nginx:alpine
+    volumes:
+      - ./files.conf:/etc/nginx/nginx.conf:ro
+      - ./.certs:/certs:ro
+      - ./.files:/files:ro
+    networks:
+      default:
+        aliases: [files.strato.test]
+
+  agent:
+    image: ghcr.io/samcat116/strato-agent:${STRATO_VERSION:-main}
+    # The image's own binary needs a library that the image doesn't have, so this
+    # runs the release's binary for hosts, which up.sh downloads.
+    entrypoint: [/agent/strato-agent]
+    command: [run, --config-file, /config/agent.toml, --agent-id, sim-1, --simulate]
+    volumes:
+      - ./.agent:/agent:ro
+      - ./agent.toml:/config/agent.toml:ro
+      - ./.certs:/certs:ro
+    profiles: [agent]
+
+  bootstrap:
+    <<: *control-plane
+    profiles: [bootstrap]
+    ports: []
+    healthcheck: {disable: true}
+    command: [bootstrap, --env, production, --admin-email, admin@example.com, --username, admin]

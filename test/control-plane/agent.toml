@@ -1,0 +1,19 @@
+control_plane_url = "wss://control-plane:8443/agent/ws"
+log_level = "info"
+vm_storage_dir = "/tmp/strato/vms"
+volume_storage_dir = "/tmp/strato/volumes"
+image_cache_dir = "/tmp/strato/images"
+
+[spiffe]
+enabled = true
+trust_domain = "strato.local"
+source_type = "files"
+certificate_path = "/certs/agent.pem"
+private_key_path = "/certs/agent.key"
+trust_bundle_path = "/certs/ca.pem"
+
+[simulation]
+enabled = true
+cpu_cores = 32
+memory_mb = 65536
+disk_gb = 1024
