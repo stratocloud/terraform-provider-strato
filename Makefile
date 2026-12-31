@@ -16,7 +16,7 @@ lint:
 	test -z "$$(gofmt -l .)"
 	go vet ./...
 	$(TOOL) staticcheck ./...
-	terraform fmt -check -recursive examples
+	terraform fmt -check -recursive examples test
 	test/examples.sh
 
 # Writes docs/ from the schemas, templates/ and examples/.

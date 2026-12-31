@@ -49,7 +49,13 @@ It needs the Go version in `go.mod` and Terraform.
 go through their whole life cycle there, but no guest ever runs. `STRATO_VERSION=main-<commit>` picks another build.
 `docker compose --profile agent down --volumes` in that folder stops it.
 
+[test/real-host](test/real-host/README.md) is a test by hand on a Strato with a real host, where a guest does boot.
+
 `internal/client` has only the fields that the provider uses. One test compares them with the OpenAPI document that the
 control plane serves, so a field that Strato renames fails the nightly run.
 
 A tag such as `v0.1.0` starts the release workflow. It needs the secrets `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`.
+
+## License
+
+[MPL-2.0](LICENSE)
